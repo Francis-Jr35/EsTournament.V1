@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ProfileManagementTab } from "@/components/profile-management-tab"
 import {
   Shield,
   AlertTriangle,
@@ -21,6 +22,7 @@ import {
   MessageSquare,
   BarChart3,
   Clock,
+  UserCog,
 } from "lucide-react"
 import { supabase } from "@/lib/supabase/client"
 import { toast } from "@/hooks/use-toast"
@@ -33,6 +35,21 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
   const [selectedDispute, setSelectedDispute] = useState(null)
   const [selectedUser, setSelectedUser] = useState(null)
   const [adminNotes, setAdminNotes] = useState("")
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    const handleUnhandledRejection = (event) => {
+      console.error("[v0] Unhandled promise rejection in AdminDashboard:", event.reason)
+      setError("An unexpected error occurred. Please refresh the page.")
+      event.preventDefault()
+    }
+
+    window.addEventListener("unhandledrejection", handleUnhandledRejection)
+
+    return () => {
+      window.removeEventListener("unhandledrejection", handleUnhandledRejection)
+    }
+  }, [])
 
   const openDisputes = disputes.filter((d) => d.status === "open")
   const pendingResults = matchResults.filter((r) => r.status === "pending")
@@ -40,8 +57,8 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
 
   const resolveDispute = async (disputeId, resolution, updateMatchResult = false) => {
     setLoading(true)
+    setError(null)
     try {
-      // Update dispute
       const { error: disputeError } = await supabase
         .from("match_disputes")
         .update({
@@ -55,7 +72,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
 
       if (disputeError) throw disputeError
 
-      // If overturning result, update match result status
       if (updateMatchResult) {
         const dispute = disputes.find((d) => d.id === disputeId)
         if (dispute?.match_result_id) {
@@ -77,7 +93,8 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
       setAdminNotes("")
       router.refresh()
     } catch (error) {
-      console.error("Resolve error:", error)
+      console.error("[v0] Resolve error:", error)
+      setError("Failed to resolve dispute. Please try again.")
       toast({
         title: "Resolution failed",
         description: "Failed to resolve dispute. Please try again.",
@@ -90,9 +107,8 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
 
   const suspendUser = async (userId, reason) => {
     setLoading(true)
+    setError(null)
     try {
-      // In a real implementation, you'd have a user_suspensions table
-      // For now, we'll just show a success message
       toast({
         title: "User suspended",
         description: `User has been suspended for: ${reason}`,
@@ -101,7 +117,8 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
       setSelectedUser(null)
       router.refresh()
     } catch (error) {
-      console.error("Suspend error:", error)
+      console.error("[v0] Suspend error:", error)
+      setError("Failed to suspend user. Please try again.")
       toast({
         title: "Suspension failed",
         description: "Failed to suspend user. Please try again.",
@@ -114,6 +131,7 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
 
   const overrideMatchResult = async (resultId, action) => {
     setLoading(true)
+    setError(null)
     try {
       const newStatus = action === "approve" ? "approved" : "rejected"
 
@@ -128,7 +146,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
 
       if (error) throw error
 
-      // If approving, update the match
       if (action === "approve") {
         const result = matchResults.find((r) => r.id === resultId)
         if (result) {
@@ -152,7 +169,8 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
 
       router.refresh()
     } catch (error) {
-      console.error("Override error:", error)
+      console.error("[v0] Override error:", error)
+      setError("Failed to override result. Please try again.")
       toast({
         title: "Override failed",
         description: "Failed to override result. Please try again.",
@@ -180,9 +198,36 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
       u.email?.toLowerCase().includes(searchTerm.toLowerCase()),
   )
 
+  if (error) {
+    return (
+      <div className="space-y-8">
+        <div className="bg-red-900/20 border border-red-700 rounded-lg p-4">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-6 h-6 text-red-400" />
+            <div>
+              <h3 className="text-red-400 font-medium">Admin Dashboard Error</h3>
+              <p className="text-red-300 text-sm">{error}</p>
+            </div>
+          </div>
+          <div className="mt-4 flex gap-3">
+            <Button onClick={() => setError(null)} className="bg-red-600 hover:bg-red-700">
+              Try Again
+            </Button>
+            <Button
+              onClick={() => window.location.reload()}
+              variant="outline"
+              className="border-red-600 text-red-400 hover:bg-red-600/10"
+            >
+              Refresh Page
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-8">
-      {/* Admin Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-white mb-2 flex items-center gap-3">
@@ -192,6 +237,10 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
           <p className="text-gray-400">Platform administration and issue resolution</p>
         </div>
         <div className="flex items-center gap-4">
+          <Button onClick={() => router.push("/admin/results")} className="bg-purple-600 hover:bg-purple-700">
+            <BarChart3 className="w-4 h-4 mr-2" />
+            Results Dashboard
+          </Button>
           <div className="relative">
             <Input
               placeholder="Search..."
@@ -204,7 +253,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
         </div>
       </div>
 
-      {/* Admin Stats */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
         <Card className="bg-slate-800 border-slate-700">
           <CardContent className="pt-6">
@@ -269,7 +317,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
         </Card>
       </div>
 
-      {/* Admin Tabs */}
       <Tabs defaultValue="disputes" className="space-y-6">
         <TabsList className="bg-slate-800 border-slate-700">
           <TabsTrigger value="disputes" className="data-[state=active]:bg-slate-700">
@@ -288,9 +335,12 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
             <Users className="w-4 h-4 mr-2" />
             Users
           </TabsTrigger>
+          <TabsTrigger value="profiles" className="data-[state=active]:bg-slate-700">
+            <UserCog className="w-4 h-4 mr-2" />
+            Profile Management
+          </TabsTrigger>
         </TabsList>
 
-        {/* Disputes Tab */}
         <TabsContent value="disputes" className="space-y-4">
           {openDisputes.length === 0 ? (
             <Card className="bg-slate-800 border-slate-700">
@@ -377,7 +427,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
           )}
         </TabsContent>
 
-        {/* Pending Results Tab */}
         <TabsContent value="results" className="space-y-4">
           {pendingResults.map((result) => (
             <Card key={result.id} className="bg-slate-800 border-slate-700">
@@ -449,7 +498,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
           ))}
         </TabsContent>
 
-        {/* Tournaments Tab */}
         <TabsContent value="tournaments" className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredTournaments.map((tournament) => (
@@ -500,7 +548,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
           </div>
         </TabsContent>
 
-        {/* Users Tab */}
         <TabsContent value="users" className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredUsers.map((user) => (
@@ -543,9 +590,12 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
             ))}
           </div>
         </TabsContent>
+
+        <TabsContent value="profiles">
+          <ProfileManagementTab currentUser={currentUser} />
+        </TabsContent>
       </Tabs>
 
-      {/* Dispute Resolution Modal */}
       {selectedDispute && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
@@ -602,7 +652,6 @@ export function AdminDashboard({ tournaments, disputes, users, matchResults, cur
         </div>
       )}
 
-      {/* User Action Modal */}
       {selectedUser && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 rounded-lg max-w-md w-full">

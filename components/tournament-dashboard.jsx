@@ -13,11 +13,49 @@ import {
   Settings,
 } from "lucide-react"
 import { useState } from "react"
+import TournamentSettings from "./tournament-settings"
 
 export function TournamentDashboard({ tournament, matchResults, disputes, user }) {
   const [selectedMatch, setSelectedMatch] = useState(null)
   const [showScreenshots, setShowScreenshots] = useState(false)
   const [adminDecision, setAdminDecision] = useState("")
+  const [showSettings, setShowSettings] = useState(false)
+  const [currentTournament, setCurrentTournament] = useState(tournament)
+  const [isSeeding, setIsSeeding] = useState(false)
+
+  const handleSaveSettings = (updatedTournament) => {
+    setCurrentTournament(updatedTournament)
+    window.location.reload()
+  }
+
+  const handleRandomSeeding = async () => {
+    setIsSeeding(true)
+    try {
+      const response = await fetch(`/api/tournaments/${currentTournament.id}/seed`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          seedingType: "random",
+          userId: user.id,
+        }),
+      })
+
+      if (response.ok) {
+        const result = await response.json()
+        console.log("[v0] Tournament seeded successfully:", result)
+        window.location.href = `/tournaments/${currentTournament.id}`
+      } else {
+        const error = await response.json()
+        console.error("[v0] Failed to seed tournament:", error.error)
+        alert(`Failed to seed tournament: ${error.error}`)
+      }
+    } catch (error) {
+      console.error("[v0] Error seeding tournament:", error)
+      alert("Failed to seed tournament. Please try again.")
+    } finally {
+      setIsSeeding(false)
+    }
+  }
 
   const handleResultDecision = async (resultId, decision, winnerId = null) => {
     try {
@@ -33,7 +71,6 @@ export function TournamentDashboard({ tournament, matchResults, disputes, user }
       })
 
       if (response.ok) {
-        // Refresh the page or update state
         window.location.reload()
       }
     } catch (error) {
@@ -62,20 +99,20 @@ export function TournamentDashboard({ tournament, matchResults, disputes, user }
       <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-6">
         <div className="flex justify-between items-start mb-6">
           <div>
-            <h1 className="text-3xl font-bold text-white mb-2">{tournament.title}</h1>
+            <h1 className="text-3xl font-bold text-white mb-2">{currentTournament.title}</h1>
             <p className="text-slate-400">Tournament Dashboard</p>
           </div>
           <div className="flex items-center gap-3">
             <span
               className={`px-3 py-1 rounded-full text-sm border ${
-                tournament.status === "active"
+                currentTournament.status === "active"
                   ? "bg-green-500/20 text-green-400 border-green-500/30"
-                  : tournament.status === "completed"
+                  : currentTournament.status === "completed"
                     ? "bg-gray-500/20 text-gray-400 border-gray-500/30"
                     : "bg-blue-500/20 text-blue-400 border-blue-500/30"
               }`}
             >
-              {tournament.status || "Draft"}
+              {currentTournament.status || "Draft"}
             </span>
           </div>
         </div>
@@ -89,17 +126,17 @@ export function TournamentDashboard({ tournament, matchResults, disputes, user }
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-slate-400">Game:</span>
-                <span className="text-white">{tournament.game}</span>
+                <span className="text-white">{currentTournament.game}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Participants:</span>
                 <span className="text-white">
-                  {tournament.current_participants || 0}/{tournament.max_participants}
+                  {currentTournament.current_participants || 0}/{currentTournament.max_participants}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Format:</span>
-                <span className="text-white">{tournament.tournament_type || "Single Elimination"}</span>
+                <span className="text-white">{currentTournament.tournament_type || "Single Elimination"}</span>
               </div>
             </div>
           </div>
@@ -145,7 +182,10 @@ export function TournamentDashboard({ tournament, matchResults, disputes, user }
       <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-6">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold text-white">Round Management</h2>
-          <button className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2">
+          <button
+            onClick={() => setShowSettings(true)}
+            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+          >
             <Settings className="w-4 h-4" />
             Tournament Settings
           </button>
@@ -192,6 +232,82 @@ export function TournamentDashboard({ tournament, matchResults, disputes, user }
               </div>
             </div>
           ))}
+        </div>
+      </div>
+
+      <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-6">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-semibold text-white">Tournament Seeding</h2>
+          <div className="flex items-center gap-3">
+            <span
+              className={`px-3 py-1 rounded-full text-sm border ${
+                currentTournament.bracket_generated
+                  ? "bg-green-500/20 text-green-400 border-green-500/30"
+                  : "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+              }`}
+            >
+              {currentTournament.bracket_generated ? "Bracket Generated" : "Awaiting Seeding"}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-slate-700/30 rounded-lg p-4">
+            <div className="flex items-center gap-3 mb-3">
+              <Trophy className="w-5 h-5 text-yellow-400" />
+              <h3 className="font-semibold text-white">Bracket Status</h3>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Registered Players:</span>
+                <span className="text-white">
+                  {currentTournament.current_participants || 0}/{currentTournament.max_participants}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Bracket Status:</span>
+                <span className={currentTournament.bracket_generated ? "text-green-400" : "text-yellow-400"}>
+                  {currentTournament.bracket_generated ? "Generated" : "Not Generated"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Total Matches:</span>
+                <span className="text-white">{currentTournament.total_matches || 0}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-700/30 rounded-lg p-4">
+            <div className="flex items-center gap-3 mb-3">
+              <BarChart3 className="w-5 h-5 text-blue-400" />
+              <h3 className="font-semibold text-white">Seeding Actions</h3>
+            </div>
+            <div className="space-y-3">
+              <button
+                onClick={handleRandomSeeding}
+                disabled={isSeeding || currentTournament.bracket_generated}
+                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg flex items-center justify-center gap-2"
+              >
+                {isSeeding ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    Generating Bracket...
+                  </>
+                ) : (
+                  <>
+                    <Trophy className="w-4 h-4" />
+                    Random Seeding
+                  </>
+                )}
+              </button>
+
+              {currentTournament.bracket_generated && (
+                <p className="text-xs text-slate-400 text-center">
+                  Bracket has already been generated. Reset tournament to re-seed.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -373,6 +489,13 @@ export function TournamentDashboard({ tournament, matchResults, disputes, user }
           )}
         </div>
       </div>
+
+      <TournamentSettings
+        tournament={currentTournament}
+        isOpen={showSettings}
+        onClose={() => setShowSettings(false)}
+        onSave={handleSaveSettings}
+      />
     </div>
   )
 }

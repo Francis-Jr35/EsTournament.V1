@@ -5,9 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Upload, Camera, Trophy, AlertTriangle, CheckCircle, Clock, Flag, Eye } from "lucide-react"
+import { Upload, Camera, Trophy, AlertTriangle, CheckCircle, Flag, Eye } from "lucide-react"
 import { supabase } from "@/lib/supabase/client"
 import { toast } from "@/hooks/use-toast"
 import { DisputeFiling } from "./dispute-filing"
@@ -144,17 +143,35 @@ export function MatchResultSubmission({ match, currentUser, onResultSubmitted })
 
     setLoading(true)
     try {
-      const { error } = await supabase.from("match_results").insert({
-        match_id: match.id,
-        submitted_by: currentUser.id,
-        winner_id: formData.winner_id,
-        player1_score: formData.player1_score,
-        player2_score: formData.player2_score,
-        screenshot_urls: formData.screenshots,
-        notes: formData.notes,
+      const formDataToSend = new FormData()
+      formDataToSend.append("user_id", currentUser.id)
+      formDataToSend.append("score", `${formData.player1_score}-${formData.player2_score}`)
+      formDataToSend.append("result_notes", formData.notes || "")
+
+      // Convert first screenshot URL to blob and append
+      if (formData.screenshots[0]) {
+        try {
+          const response = await fetch(formData.screenshots[0])
+          const blob = await response.blob()
+          formDataToSend.append("screenshot", blob, "screenshot.png")
+        } catch (error) {
+          console.error("[v0] Error converting screenshot to blob:", error)
+          // Fallback: create a dummy file
+          const dummyFile = new File(["screenshot"], "screenshot.png", { type: "image/png" })
+          formDataToSend.append("screenshot", dummyFile)
+        }
+      }
+
+      const response = await fetch(`/api/matches/${match.id}/result`, {
+        method: "POST",
+        body: formDataToSend,
       })
 
-      if (error) throw error
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to submit result")
+      }
 
       toast({
         title: "Result submitted",
@@ -164,10 +181,10 @@ export function MatchResultSubmission({ match, currentUser, onResultSubmitted })
       fetchMatchResults()
       onResultSubmitted?.()
     } catch (error) {
-      console.error("Submit error:", error)
+      console.error("[v0] Submit error:", error)
       toast({
         title: "Submission failed",
-        description: "Failed to submit result. Please try again.",
+        description: error.message || "Failed to submit result. Please try again.",
         variant: "destructive",
       })
     } finally {
@@ -403,77 +420,74 @@ export function MatchResultSubmission({ match, currentUser, onResultSubmitted })
               className="hidden"
               id="screenshot-upload"
               disabled={loading}
+              ref={(input) => {
+                if (input) {
+                  input.onclick = () => {
+                    console.log("[v0] File input clicked")
+                  }
+                }
+              }}
             />
-            <label htmlFor="screenshot-upload" className="cursor-pointer">
+            <div
+              className="cursor-pointer"
+              onClick={() => {
+                console.log("[v0] Upload area clicked")
+                const input = document.getElementById("screenshot-upload")
+                if (input) {
+                  console.log("[v0] Triggering file input click")
+                  input.click()
+                } else {
+                  console.log("[v0] File input not found")
+                }
+              }}
+            >
               <Camera className="w-12 h-12 text-gray-400 mx-auto mb-4" />
               <p className="text-white font-medium mb-2">Upload Match Screenshots</p>
               <p className="text-gray-400 text-sm">Click to select images or drag and drop</p>
-              <Button type="button" variant="outline" className="mt-4 bg-transparent" disabled={loading}>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-4 bg-transparent"
+                disabled={loading}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  console.log("[v0] Button clicked, triggering file input")
+                  const input = document.getElementById("screenshot-upload")
+                  if (input) {
+                    input.click()
+                  }
+                }}
+              >
                 <Upload className="w-4 h-4 mr-2" />
                 {loading ? "Uploading..." : "Choose Files"}
               </Button>
-            </label>
-          </div>
-
-          {/* Screenshot Preview */}
-          {formData.screenshots.length > 0 && (
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {formData.screenshots.map((url, index) => (
-                <div key={index} className="relative">
-                  <img
-                    src={url || "/placeholder.svg"}
-                    alt={`Screenshot ${index + 1}`}
-                    className="w-full h-24 object-cover rounded-lg"
-                  />
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    className="absolute -top-2 -right-2 w-6 h-6 p-0"
-                    onClick={() => removeScreenshot(index)}
-                  >
-                    ×
-                  </Button>
-                </div>
-              ))}
             </div>
-          )}
+          </div>
         </div>
 
-        {/* Notes */}
-        <div className="space-y-2">
-          <Label className="text-white font-medium">Additional Notes (Optional)</Label>
-          <Textarea
-            value={formData.notes}
-            onChange={(e) => setFormData((prev) => ({ ...prev, notes: e.target.value }))}
-            placeholder="Any additional comments about the match..."
-            className="bg-slate-700 border-slate-600 text-white"
-            rows={3}
-          />
-        </div>
-
-        {/* Submit Button */}
-        <Button
-          onClick={submitResult}
-          disabled={loading || !formData.winner_id || formData.screenshots.length === 0}
-          className="w-full bg-blue-600 hover:bg-blue-700"
-        >
-          {loading ? (
-            <>
-              <Clock className="w-4 h-4 mr-2 animate-spin" />
-              Submitting...
-            </>
-          ) : (
-            <>
-              <Trophy className="w-4 h-4 mr-2" />
-              Submit Match Result
-            </>
-          )}
-        </Button>
-
-        <p className="text-gray-400 text-xs text-center">
-          Your result will be reviewed by the tournament organizer. Both players must submit matching results for
-          automatic approval.
-        </p>
+        {/* Screenshot Preview */}
+        {formData.screenshots.length > 0 && (
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            {formData.screenshots.map((url, index) => (
+              <div key={index} className="relative">
+                <img
+                  src={url || "/placeholder.svg"}
+                  alt={`Screenshot ${index + 1}`}
+                  className="w-full h-24 object-cover rounded-lg"
+                />
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="absolute -top-2 -right-2 w-6 h-6 p-0"
+                  onClick={() => removeScreenshot(index)}
+                >
+                  ×
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   )

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { Bell, X, Check, Clock, Trophy, AlertTriangle, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -11,30 +11,63 @@ export function NotificationCenter({ user }) {
   const [isOpen, setIsOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(false)
+  const fetchingRef = useRef(false)
+  const lastUserIdRef = useRef(null)
+  const cacheRef = useRef({ data: null, timestamp: 0 })
+  const CACHE_DURATION = 30000 // 30 seconds
 
-  useEffect(() => {
-    if (user) {
-      fetchNotifications()
+  const fetchNotifications = useCallback(async () => {
+    if (!user?.id) return
+
+    if (fetchingRef.current) {
+      console.log("[v0] Notification fetch already in progress, skipping")
+      return
     }
-  }, [user])
 
-  const fetchNotifications = async () => {
+    const now = Date.now()
+    if (cacheRef.current.data && now - cacheRef.current.timestamp < CACHE_DURATION) {
+      console.log("[v0] Using cached notifications")
+      setNotifications(cacheRef.current.data.notifications)
+      setUnreadCount(cacheRef.current.data.notifications.filter((n) => !n.is_read).length)
+      return
+    }
+
     try {
+      fetchingRef.current = true
       setLoading(true)
+      console.log("[v0] Fetching notifications for user:", user.id)
+
       const response = await fetch("/api/notifications")
       if (response.ok) {
         const data = await response.json()
         setNotifications(data.notifications)
         setUnreadCount(data.notifications.filter((n) => !n.is_read).length)
+
+        cacheRef.current = {
+          data: data,
+          timestamp: now,
+        }
+        console.log("[v0] Successfully fetched", data.notifications.length, "notifications")
+      } else {
+        console.error("[v0] Failed to fetch notifications:", response.status)
       }
     } catch (error) {
       console.error("Error fetching notifications:", error)
     } finally {
       setLoading(false)
+      fetchingRef.current = false
     }
-  }
+  }, [user?.id])
 
-  const markAsRead = async (notificationIds) => {
+  useEffect(() => {
+    if (user?.id && user.id !== lastUserIdRef.current) {
+      console.log("[v0] User ID changed, fetching notifications")
+      lastUserIdRef.current = user.id
+      fetchNotifications()
+    }
+  }, [user?.id, fetchNotifications])
+
+  const markAsRead = useCallback(async (notificationIds) => {
     try {
       const response = await fetch("/api/notifications/mark-read", {
         method: "POST",
@@ -45,18 +78,24 @@ export function NotificationCenter({ user }) {
       if (response.ok) {
         setNotifications((prev) => prev.map((n) => (notificationIds.includes(n.id) ? { ...n, is_read: true } : n)))
         setUnreadCount((prev) => Math.max(0, prev - notificationIds.length))
+
+        if (cacheRef.current.data) {
+          cacheRef.current.data.notifications = cacheRef.current.data.notifications.map((n) =>
+            notificationIds.includes(n.id) ? { ...n, is_read: true } : n,
+          )
+        }
       }
     } catch (error) {
       console.error("Error marking notifications as read:", error)
     }
-  }
+  }, [])
 
-  const markAllAsRead = async () => {
+  const markAllAsRead = useCallback(async () => {
     const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id)
     if (unreadIds.length > 0) {
       await markAsRead(unreadIds)
     }
-  }
+  }, [notifications, markAsRead])
 
   const getNotificationIcon = (type) => {
     switch (type) {

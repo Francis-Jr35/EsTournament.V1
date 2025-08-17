@@ -34,7 +34,11 @@ export default async function AuthCallback({ searchParams }) {
           }
         }
 
-        redirect("/")
+        if (data.user.email_confirmed_at) {
+          redirect("/?verified=true")
+        } else {
+          redirect("/auth/verify-email")
+        }
       } else {
         redirect("/auth/login?error=session_error")
       }

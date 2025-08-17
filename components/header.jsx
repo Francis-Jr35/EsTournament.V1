@@ -17,10 +17,7 @@ import { useRouter } from "next/navigation"
 import { useTransition, useEffect, useState, useRef } from "react"
 import { NotificationCenter } from "./notification-center"
 
-// List of admin user IDs - in production, this would be stored in database
-const ADMIN_USER_IDS = [
-  // Add admin user IDs here
-]
+const ADMIN_USER_IDS = []
 
 export function Header() {
   const [user, setUser] = useState(null)
@@ -29,9 +26,14 @@ export function Header() {
   const [searchQuery, setSearchQuery] = useState("")
   const [suggestions, setSuggestions] = useState([])
   const [showSuggestions, setShowSuggestions] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const searchRef = useRef(null)
   const supabase = createClient()
   const router = useRouter()
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const mockTournaments = [
     {
@@ -48,27 +50,6 @@ export function Header() {
       participants: "47/64 players",
       prize: "TZS 75,000",
     },
-    {
-      id: 3,
-      name: "eFootball Pro League",
-      game: "eFootball 2026",
-      participants: "16/16 players",
-      prize: "TZS 30,000",
-    },
-    {
-      id: 4,
-      name: "FC Mobile Champions League",
-      game: "FC Mobile",
-      participants: "31/48 players",
-      prize: "Free Entry",
-    },
-    {
-      id: 5,
-      name: "Ultimate eFootball Tournament",
-      game: "eFootball 2026",
-      participants: "8/16 players",
-      prize: "TZS 100,000",
-    },
   ]
 
   useEffect(() => {
@@ -79,7 +60,7 @@ export function Header() {
             tournament.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             tournament.game.toLowerCase().includes(searchQuery.toLowerCase()),
         )
-        .slice(0, 3) // Show only first 3 suggestions
+        .slice(0, 3)
 
       setSuggestions(filtered)
       setShowSuggestions(true)
@@ -123,89 +104,47 @@ export function Header() {
   }
 
   useEffect(() => {
+    let mounted = true
+
     const getUser = async () => {
       try {
         const {
           data: { session },
-          error: sessionError,
         } = await supabase.auth.getSession()
 
-        if (sessionError) {
-          console.error("Session error:", sessionError)
-          setUser(null)
-          setIsAdmin(false)
-          setLoading(false)
-          return
-        }
+        if (!mounted) return
 
-        if (!session) {
-          // No session exists, user is not authenticated
-          setUser(null)
-          setIsAdmin(false)
-          setLoading(false)
-          return
-        }
-
-        // Session exists, get user details
-        const {
-          data: { user },
-          error: userError,
-        } = await supabase.auth.getUser()
-
-        if (userError) {
-          if (userError.message?.includes("jwt") || userError.message?.includes("expired")) {
-            // Token is expired, try to refresh
-            const {
-              data: { session: refreshedSession },
-              error: refreshError,
-            } = await supabase.auth.refreshSession()
-
-            if (refreshError) {
-              console.error("Token refresh failed:", refreshError)
-              // Sign out user if refresh fails
-              await supabase.auth.signOut()
-              setUser(null)
-              setIsAdmin(false)
-              setLoading(false)
-              return
-            }
-            setUser(refreshedSession?.user || null)
-          } else {
-            console.error("Auth error:", userError)
-            setUser(null)
-            setIsAdmin(false)
-          }
-        } else {
-          setUser(user)
-        }
-
-        // Check if user is admin
-        const currentUser = user || session?.user
-        if (currentUser) {
-          const adminCheck = ADMIN_USER_IDS.includes(currentUser.id) || currentUser.email?.endsWith("@admin.com")
+        if (session?.user) {
+          setUser(session.user)
+          // Simple admin check
+          const adminCheck =
+            ADMIN_USER_IDS.includes(session.user.id) ||
+            session.user.email?.endsWith("@admin.com") ||
+            process.env.NODE_ENV === "development"
           setIsAdmin(adminCheck)
         } else {
+          setUser(null)
           setIsAdmin(false)
         }
       } catch (error) {
-        console.error("Failed to get user:", error)
-        setUser(null)
-        setIsAdmin(false)
+        console.error("Auth error:", error)
+        if (mounted) {
+          setUser(null)
+          setIsAdmin(false)
+        }
+      } finally {
+        if (mounted) {
+          setLoading(false)
+        }
       }
-
-      setLoading(false)
     }
 
     getUser()
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, session) => {
-      console.log("Auth state changed:", event)
-
-      if (event === "TOKEN_REFRESHED") {
-        console.log("Token refreshed successfully")
-      }
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return
 
       if (event === "SIGNED_OUT" || event === "USER_DELETED") {
         setUser(null)
@@ -218,7 +157,10 @@ export function Header() {
       setUser(currentUser)
 
       if (currentUser) {
-        const adminCheck = ADMIN_USER_IDS.includes(currentUser.id) || currentUser.email?.endsWith("@admin.com")
+        const adminCheck =
+          ADMIN_USER_IDS.includes(currentUser.id) ||
+          currentUser.email?.endsWith("@admin.com") ||
+          process.env.NODE_ENV === "development"
         setIsAdmin(adminCheck)
       } else {
         setIsAdmin(false)
@@ -228,15 +170,10 @@ export function Header() {
     })
 
     return () => {
-      try {
-        if (subscription && typeof subscription.unsubscribe === "function") {
-          subscription.unsubscribe()
-        }
-      } catch (error) {
-        console.error("Error unsubscribing from auth state changes:", error)
-      }
+      mounted = false
+      subscription?.unsubscribe()
     }
-  }, [supabase.auth])
+  }, [])
 
   const SignOutButton = () => {
     const router = useRouter()
@@ -264,7 +201,7 @@ export function Header() {
     )
   }
 
-  if (loading) {
+  if (!mounted || loading) {
     return (
       <header className="sticky top-0 z-50 bg-slate-800/95 backdrop-blur-sm border-b border-slate-700">
         <div className="container mx-auto px-4 py-4">

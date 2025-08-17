@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import { NextResponse } from "next/server"
+import { withEmailVerification } from "@/lib/email-verification-middleware"
 
 // Mock payment gateway integration - replace with actual Selcom/Flutterwave integration
 async function initiatePayment({ amount, provider, phoneNumber, tournamentId, userId }) {
@@ -39,19 +40,10 @@ async function sendSMSConfirmation(phoneNumber, tournamentTitle) {
   return { success: true, messageId: `SMS_${Date.now()}` }
 }
 
-export async function POST(request) {
+async function joinTournamentHandler(request) {
   try {
     const supabase = createClient()
-
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const user = request.user // User is already verified by middleware
 
     const { tournamentId, provider, phoneNumber, amount } = await request.json()
 
@@ -191,3 +183,5 @@ export async function POST(request) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }
+
+export const POST = withEmailVerification(joinTournamentHandler)

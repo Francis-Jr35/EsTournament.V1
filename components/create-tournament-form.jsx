@@ -94,6 +94,7 @@ export default function CreateTournamentForm() {
 
     // Scheduling
     startDate: "",
+    endDate: "",
     registrationDeadline: "",
     matchScheduleType: "auto",
 
@@ -312,6 +313,7 @@ export default function CreateTournamentForm() {
             prize_pool: formData.prizePool,
             prize_structure: formData.prizeStructure,
             start_date: formData.startDate ? new Date(formData.startDate).toISOString() : null,
+            end_date: formData.endDate ? new Date(formData.endDate).toISOString() : null,
             registration_deadline: formData.registrationDeadline
               ? new Date(formData.registrationDeadline).toISOString()
               : null,
@@ -711,6 +713,20 @@ export default function CreateTournamentForm() {
             type="datetime-local"
             value={formData.startDate}
             onChange={(e) => updateFormData({ startDate: e.target.value })}
+            className="bg-slate-700 border-slate-600 text-white"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="endDate" className="text-gray-300 flex items-center gap-2">
+            <Calendar className="w-4 h-4" />
+            End Date & Time *
+          </Label>
+          <Input
+            id="endDate"
+            type="datetime-local"
+            value={formData.endDate}
+            onChange={(e) => updateFormData({ endDate: e.target.value })}
             className="bg-slate-700 border-slate-600 text-white"
           />
         </div>

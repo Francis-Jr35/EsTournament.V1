@@ -1,7 +1,10 @@
+"use client"
+
 import { Button } from "@/components/ui/button"
 import { Calendar, Users, Trophy, Play, Eye } from "lucide-react"
 import Link from "next/link"
-import { createClient } from "@/lib/supabase/server"
+import { createClient } from "@/lib/supabase/client"
+import { useEffect, useState } from "react"
 
 const fallbackTournaments = [
   {
@@ -76,72 +79,69 @@ const fallbackTournaments = [
   },
 ]
 
-export async function TournamentSection({ title, status, limit = 6 }) {
-  let tournaments = null
-  let error = null
-  let usingFallback = false
+export function TournamentSection({ title, status, limit = 6 }) {
+  const [tournaments, setTournaments] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
-  try {
-    const supabase = createClient()
-    const now = new Date().toISOString()
+  console.log(`[v0] TournamentSection rendering with title: "${title}", status: "${status}"`)
 
-    let query = supabase
-      .from("tournaments")
-      .select(`
-        id,
-        name,
-        description,
-        game,
-        max_participants,
-        current_participants,
-        status,
-        start_date,
-        prize_pool,
-        entry_fee,
-        created_at
-      `)
-      .order("created_at", { ascending: false })
-      .limit(limit)
+  useEffect(() => {
+    async function fetchTournaments() {
+      try {
+        setLoading(true)
+        const supabase = createClient()
+        const now = new Date().toISOString()
 
-    if (status === "upcoming") {
-      query = query.gt("start_date", now)
-    } else if (status === "ongoing") {
-      query = query.lte("start_date", now).neq("status", "completed")
-    } else if (status) {
-      query = query.eq("status", status)
+        let query = supabase
+          .from("tournaments")
+          .select(`
+            id,
+            title,
+            description,
+            game,
+            max_participants,
+            current_participants,
+            status,
+            start_date,
+            prize_pool,
+            entry_fee_amount,
+            entry_fee_currency,
+            created_at,
+            organizer_id
+          `)
+          .order("created_at", { ascending: false })
+          .limit(limit)
+
+        if (status === "upcoming") {
+          query = query.gt("start_date", now).eq("status", "upcoming")
+        } else if (status === "ongoing") {
+          query = query.eq("status", "ongoing")
+        } else if (status) {
+          query = query.eq("status", status)
+        }
+
+        const result = await query
+
+        if (result.error) {
+          console.error("Tournament fetch error:", result.error)
+          throw result.error
+        }
+
+        const fetchedTournaments = result.data?.filter((tournament) => tournament.organizer_id) || []
+        setTournaments(fetchedTournaments)
+        setError(null)
+      } catch (e) {
+        console.error("Database error fetching tournaments:", e.message)
+        setError(e)
+        setTournaments([])
+      } finally {
+        setLoading(false)
+      }
     }
 
-    const result = await query
-
-    if (result.error) {
-      throw result.error
-    }
-
-    tournaments = result.data
-  } catch (e) {
-    console.warn("Database not available, using fallback data:", e.message)
-    error = e
-    usingFallback = true
-
-    let filteredTournaments = fallbackTournaments
-    const now = new Date()
-
-    if (status === "upcoming") {
-      filteredTournaments = fallbackTournaments.filter((t) => {
-        const startDate = new Date(t.start_date)
-        return startDate > now
-      })
-    } else if (status === "ongoing") {
-      filteredTournaments = fallbackTournaments.filter((t) => {
-        const startDate = new Date(t.start_date)
-        return startDate <= now && t.status !== "completed"
-      })
-    } else if (status) {
-      filteredTournaments = fallbackTournaments.filter((t) => t.status === status)
-    }
-
-    tournaments = filteredTournaments.slice(0, limit)
-  }
+    fetchTournaments()
+  }, [status, limit])
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -170,18 +170,26 @@ export async function TournamentSection({ title, status, limit = 6 }) {
     <section className="py-12 px-4">
       <div className="container mx-auto">
         <div className="flex items-center justify-between mb-8">
-          <h2 className="text-2xl font-bold text-white">{title}</h2>
+          <h2 className="text-2xl font-bold text-white">{title || "Tournaments"}</h2>
           <Link href="/tournaments">
             <Button variant="outline" className="border-slate-600 text-slate-300 hover:bg-slate-700 bg-transparent">
               Browse tournaments
             </Button>
           </Link>
         </div>
-        {usingFallback && (
-          <div className="bg-yellow-900/20 border border-yellow-600 rounded-lg p-4 mb-6">
-            <p className="text-yellow-400 text-sm">⚠️ Database not available. Showing sample data for now.</p>
+
+        {loading && (
+          <div className="text-center py-8">
+            <p className="text-slate-400">Loading tournaments...</p>
           </div>
         )}
+
+        {!loading && tournaments.length === 0 && (
+          <div className="text-center py-8">
+            <p className="text-slate-400">No {title?.toLowerCase() || "tournaments"} available at the moment.</p>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
           {tournaments?.map((tournament) => (
             <div
@@ -191,7 +199,7 @@ export async function TournamentSection({ title, status, limit = 6 }) {
               <div className="relative">
                 <img
                   src={`/abstract-geometric-shapes.png?height=200&width=400&query=${tournament.game} tournament`}
-                  alt={tournament.name}
+                  alt={tournament.title}
                   className="w-full h-32 md:h-48 object-cover"
                 />
                 <div className="absolute top-2 right-2 md:top-3 md:right-3">
@@ -215,7 +223,7 @@ export async function TournamentSection({ title, status, limit = 6 }) {
               <div className="p-3 md:p-4">
                 <Link href={`/tournaments/${tournament.id}`}>
                   <h3 className="font-semibold text-white text-sm md:text-base mb-2 line-clamp-2 hover:text-blue-400 transition-colors cursor-pointer">
-                    {tournament.name}
+                    {tournament.title}
                   </h3>
                 </Link>
                 <div className="flex items-center text-xs md:text-sm text-gray-400 mb-2">
@@ -254,7 +262,12 @@ export async function TournamentSection({ title, status, limit = 6 }) {
                 {tournament.prize_pool && (
                   <div className="flex items-center text-xs md:text-sm text-gray-400 mt-2 pt-2 border-t border-slate-700">
                     <Trophy className="w-3 h-3 md:w-4 md:h-4 mr-1" />
-                    {tournament.prize_pool && <span>{tournament.prize_pool}</span>}
+                    <span>
+                      {tournament.prize_pool}
+                      {tournament.entry_fee_amount &&
+                        tournament.entry_fee_currency &&
+                        ` • Entry: ${tournament.entry_fee_amount} ${tournament.entry_fee_currency}`}
+                    </span>
                   </div>
                 )}
               </div>

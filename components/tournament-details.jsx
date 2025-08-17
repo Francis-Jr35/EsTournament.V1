@@ -8,7 +8,7 @@ import { supabase } from "@/lib/supabase/client"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import Link from "next/link"
-import { BracketPreview } from "./bracket-preview"
+import { TournamentBracket } from "./tournament-bracket"
 
 export function TournamentDetails({ tournament, user, isParticipant }) {
   const router = useRouter()
@@ -152,7 +152,7 @@ export function TournamentDetails({ tournament, user, isParticipant }) {
           </Card>
 
           {/* Bracket Preview */}
-          <BracketPreview tournament={tournament} />
+          <TournamentBracket tournament={tournament} currentUser={user} />
 
           {/* Participants */}
           <Card className="bg-slate-800 border-slate-700">
@@ -246,6 +246,14 @@ export function TournamentDetails({ tournament, user, isParticipant }) {
                 <div>
                   <p className="text-white font-medium">Start Date</p>
                   <p className="text-gray-400 text-sm">{formatDate(tournament.start_date)}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Clock className="w-5 h-5 text-gray-400" />
+                <div>
+                  <p className="text-white font-medium">End Date</p>
+                  <p className="text-gray-400 text-sm">{formatDate(tournament.end_date)}</p>
                 </div>
               </div>
 
