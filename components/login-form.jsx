@@ -33,8 +33,10 @@ function GoogleSignInButton() {
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true)
+    console.log("[v0] Login form - Starting Google sign-in")
     try {
       const result = await signInWithGoogle()
+      console.log("[v0] Login form - Google sign-in result:", result)
       if (result?.url) {
         window.location.href = result.url
       } else if (result?.error) {
@@ -106,11 +108,15 @@ export default function LoginForm() {
     setState(null)
 
     const formData = new FormData(event.target)
+    console.log("[v0] Login form - Starting sign-in process")
+    console.log("[v0] Login form - Email:", formData.get("email"))
 
     try {
       const result = await signIn(null, formData)
+      console.log("[v0] Login form - Sign-in result:", result)
       setState(result)
     } catch (error) {
+      console.log("[v0] Login form - Sign-in error:", error)
       setState({ error: "An error occurred during sign in. Please try again." })
     } finally {
       setIsLoading(false)

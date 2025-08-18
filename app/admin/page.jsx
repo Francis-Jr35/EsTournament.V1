@@ -1,146 +1,174 @@
 "use client"
 
-import { createClient } from "@/lib/supabase/server"
-import { redirect } from "next/navigation"
+import { createClient } from "@/lib/supabase/client"
+import { useRouter } from "next/navigation"
 import { AdminDashboard } from "@/components/admin-dashboard"
+import { useEffect, useState } from "react"
 
-export default async function AdminPage() {
-  console.log("[v0] Admin page loading...")
+export default function AdminPage() {
+  const [user, setUser] = useState(null)
+  const [tournaments, setTournaments] = useState([])
+  const [disputes, setDisputes] = useState([])
+  const [users, setUsers] = useState([])
+  const [matchResults, setMatchResults] = useState([])
+  const [error, setError] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const router = useRouter()
 
-  const supabase = createClient()
-  let user = null
-  let tournaments = []
-  let disputes = []
-  let users = []
-  let matchResults = []
-  let error = null
+  useEffect(() => {
+    async function loadAdminData() {
+      console.log("[v0] Admin page loading...")
 
-  try {
-    console.log("[v0] Getting user data...")
-    // Get current user
-    const { data: userData, error: userError } = await supabase.auth.getUser()
+      const supabase = createClient()
 
-    console.log("[v0] User data result:", { userData: !!userData, userError: !!userError })
+      try {
+        console.log("[v0] Getting user data...")
+        // Get current user
+        const { data: userData, error: userError } = await supabase.auth.getUser()
 
-    if (userError || !userData.user) {
-      console.log("[v0] No user found, redirecting to login")
-      redirect("/auth/login")
-    }
-    user = userData.user
+        console.log("[v0] User data result:", { userData: !!userData, userError: !!userError })
 
-    console.log("[v0] User found:", user.id, user.email)
+        if (userError || !userData.user) {
+          console.log("[v0] No user found, redirecting to login")
+          router.push("/auth/login")
+          return
+        }
 
-    const adminUserIds = process.env.ADMIN_USER_IDS ? process.env.ADMIN_USER_IDS.split(",").map((id) => id.trim()) : []
+        const currentUser = userData.user
+        setUser(currentUser)
 
-    console.log("[v0] Environment check - NODE_ENV:", process.env.NODE_ENV)
-    console.log("[v0] Admin check - User ID:", user.id)
-    console.log("[v0] Admin check - User email:", user.email)
-    console.log("[v0] Admin check - Admin IDs from env:", adminUserIds)
+        console.log("[v0] User found:", currentUser.id, currentUser.email)
 
-    // Check if user is admin with multiple fallback methods
-    const isAdminById = adminUserIds.includes(user.id)
-    const isAdminByEmail = user.email?.endsWith("@admin.com")
-    const isDevMode = process.env.NODE_ENV === "development"
+        const adminUserIds = process.env.NEXT_PUBLIC_ADMIN_USER_IDS
+          ? process.env.NEXT_PUBLIC_ADMIN_USER_IDS.split(",").map((id) => id.trim())
+          : []
 
-    console.log("[v0] Admin check - By ID:", isAdminById)
-    console.log("[v0] Admin check - By email:", isAdminByEmail)
-    console.log("[v0] Admin check - Dev mode:", isDevMode)
+        console.log("[v0] Environment check - NODE_ENV:", process.env.NODE_ENV)
+        console.log("[v0] Admin check - User ID:", currentUser.id)
+        console.log("[v0] Admin check - User email:", currentUser.email)
+        console.log("[v0] Admin check - Admin IDs from env:", adminUserIds)
 
-    const isAdmin = isAdminById || isAdminByEmail || isDevMode
+        // Check if user is admin with multiple fallback methods
+        const isAdminById = adminUserIds.includes(currentUser.id)
+        const isAdminByEmail = currentUser.email?.endsWith("@admin.com")
+        const isDevMode = process.env.NODE_ENV === "development"
 
-    console.log("[v0] Admin check - Final result:", isAdmin)
+        console.log("[v0] Admin check - By ID:", isAdminById)
+        console.log("[v0] Admin check - By email:", isAdminByEmail)
+        console.log("[v0] Admin check - Dev mode:", isDevMode)
 
-    if (!isAdmin) {
-      console.log("[v0] Access denied - user is not admin")
-      error = "access_denied"
-    } else {
-      console.log("[v0] Admin access granted, fetching data...")
+        const isAdmin = isAdminById || isAdminByEmail || isDevMode
 
-      console.log("[v0] Checking if tables exist...")
-      const { error: tableCheckError } = await supabase.from("tournaments").select("id").limit(1)
+        console.log("[v0] Admin check - Final result:", isAdmin)
 
-      console.log("[v0] Table check result:", { error: !!tableCheckError })
+        if (!isAdmin) {
+          console.log("[v0] Access denied - user is not admin")
+          setError("access_denied")
+          setLoading(false)
+          return
+        }
 
-      if (tableCheckError && tableCheckError.message.includes("does not exist")) {
-        // Tables don't exist, use fallback data
-        tournaments = []
-        disputes = []
-        users = []
-        matchResults = []
-      } else {
-        // Fetch all tournaments
-        const { data: tournamentsData } = await supabase
-          .from("tournaments")
-          .select(`
-            *,
-            profiles:organizer_id (username, full_name),
-            tournament_participants (count)
-          `)
-          .order("created_at", { ascending: false })
+        console.log("[v0] Admin access granted, fetching data...")
 
-        tournaments = tournamentsData || []
+        console.log("[v0] Checking if tables exist...")
+        const { error: tableCheckError } = await supabase.from("tournaments").select("id").limit(1)
 
-        // Fetch all disputes
-        const { data: disputesData } = await supabase
-          .from("match_disputes")
-          .select(`
-            *,
-            matches (
-              id,
-              round,
-              match_number,
-              tournament_id,
-              tournaments (title, game)
-            ),
-            disputed_by_profile:disputed_by (username, full_name, email)
-          `)
-          .order("created_at", { ascending: false })
+        console.log("[v0] Table check result:", { error: !!tableCheckError })
 
-        disputes = disputesData || []
+        if (tableCheckError && tableCheckError.message.includes("does not exist")) {
+          // Tables don't exist, use fallback data
+          setTournaments([])
+          setDisputes([])
+          setUsers([])
+          setMatchResults([])
+        } else {
+          // Fetch all tournaments
+          const { data: tournamentsData } = await supabase
+            .from("tournaments")
+            .select(`
+              *,
+              profiles:organizer_id (username, full_name),
+              tournament_participants (count)
+            `)
+            .order("created_at", { ascending: false })
 
-        // Fetch all match results
-        const { data: resultsData } = await supabase
-          .from("match_results")
-          .select(`
-            *,
-            matches (
-              id,
-              round,
-              match_number,
-              tournament_id,
-              tournaments (title, game)
-            ),
-            submitted_by_profile:submitted_by (username, full_name, email)
-          `)
-          .order("submitted_at", { ascending: false })
-          .limit(50)
+          setTournaments(tournamentsData || [])
 
-        matchResults = resultsData || []
+          // Fetch all disputes
+          const { data: disputesData } = await supabase
+            .from("match_disputes")
+            .select(`
+              *,
+              matches (
+                id,
+                round,
+                match_number,
+                tournament_id,
+                tournaments (title, game)
+              ),
+              disputed_by_profile:disputed_by (username, full_name, email)
+            `)
+            .order("created_at", { ascending: false })
 
-        // Fetch user profiles
-        const { data: usersData } = await supabase
-          .from("profiles")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(100)
+          setDisputes(disputesData || [])
 
-        users = usersData || []
+          // Fetch all match results
+          const { data: resultsData } = await supabase
+            .from("match_results")
+            .select(`
+              *,
+              matches (
+                id,
+                round,
+                match_number,
+                tournament_id,
+                tournaments (title, game)
+              ),
+              submitted_by_profile:submitted_by (username, full_name, email)
+            `)
+            .order("submitted_at", { ascending: false })
+            .limit(50)
+
+          setMatchResults(resultsData || [])
+
+          // Fetch user profiles
+          const { data: usersData } = await supabase
+            .from("profiles")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(100)
+
+          setUsers(usersData || [])
+        }
+      } catch (err) {
+        console.error("[v0] Admin dashboard error details:", {
+          message: err.message,
+          name: err.name,
+          stack: err.stack,
+        })
+
+        if (err.message?.includes("JWT")) {
+          console.log("[v0] JWT error, redirecting to login")
+          router.push("/auth/login")
+          return
+        }
+
+        console.log("[v0] Non-JWT error, setting error state")
+        setError("system_error")
       }
-    }
-  } catch (err) {
-    console.error("[v0] Admin dashboard error details:", {
-      message: err.message,
-      name: err.name,
-      stack: err.stack,
-    })
 
-    if (err.message?.includes("JWT")) {
-      console.log("[v0] JWT error, redirecting to login")
-      redirect("/auth/login")
+      setLoading(false)
     }
 
-    console.log("[v0] Non-JWT error, setting error state")
-    error = "system_error"
+    loadAdminData()
+  }, [router])
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="text-white text-xl">Loading admin dashboard...</div>
+      </div>
+    )
   }
 
   if (error === "access_denied") {
