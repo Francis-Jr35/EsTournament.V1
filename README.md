@@ -1,30 +1,12 @@
-# EsTournamesntsmain
+# EsTournaments
 
-*Automatically synced with your [v0.app](https://v0.app) deployments*
+EsTournaments is a Next.js tournament management app. It uses Supabase for authentication, database access, and file storage.
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/maxsteel4050-9465s-projects/v0-es-tournamesntsmain)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.app-black?style=for-the-badge)](https://v0.app/chat/projects/ey5ZiBtVTCj)
+## Local development
 
-## Overview
+1. Install dependencies with `npm install`.
+2. Copy `.env.example` to `.env.local` and add credentials for a new Supabase project.
+3. Follow [DATABASE_SETUP_GUIDE.md](DATABASE_SETUP_GUIDE.md) to prepare the database.
+4. Start the app with `npm run dev`.
 
-This repository will stay in sync with your deployed chats on [v0.app](https://v0.app).
-Any changes you make to your deployed app will be automatically pushed to this repository from [v0.app](https://v0.app).
-
-## Deployment
-
-Your project is live at:
-
-**[https://vercel.com/maxsteel4050-9465s-projects/v0-es-tournamesntsmain](https://vercel.com/maxsteel4050-9465s-projects/v0-es-tournamesntsmain)**
-
-## Build your app
-
-Continue building your app on:
-
-**[https://v0.app/chat/projects/ey5ZiBtVTCj](https://v0.app/chat/projects/ey5ZiBtVTCj)**
-
-## How It Works
-
-1. Create and modify your project using [v0.app](https://v0.app)
-2. Deploy your chats from the v0 interface
-3. Changes are automatically pushed to this repository
-4. Vercel deploys the latest version from this repository
+Deployment is not configured in this repository. Connect it to a hosting provider and add the required environment variables when you are ready to deploy.

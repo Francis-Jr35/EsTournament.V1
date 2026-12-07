@@ -4,22 +4,24 @@ This guide will help you set up a fresh database for the EsTournaments platform.
 
 ## Prerequisites
 
-1. A Supabase project (create one at https://supabase.com)
+1. A new Supabase project (create one at https://supabase.com)
 2. Access to your project's SQL editor or the ability to run SQL scripts
 
 ## Setup Steps
 
-### 1. Connect to Your New Database
+### 1. Configure the New Project
 
 1. Go to your Supabase project dashboard
 2. Navigate to Project Settings > API
 3. Copy your project URL and anon key
-4. Update your environment variables in Vercel/v0:
+4. Add the new project's values to `.env.local` for local development. Use the matching environment variable names:
    - `SUPABASE_URL`
    - `SUPABASE_ANON_KEY`
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
+
+For deployment, add the same variables to the hosting provider's project settings. Keep the service role key private and server-side.
 
 ### 2. Run the Database Scripts
 
