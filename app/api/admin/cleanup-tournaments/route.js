@@ -1,11 +1,20 @@
 import { createClient } from "@supabase/supabase-js"
 
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
+function getSupabase() {
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  if (!url || !serviceRoleKey) {
+    throw new Error("Supabase server environment variables are not configured")
+  }
+
+  return createClient(url, serviceRoleKey)
+}
 
 export async function POST(request) {
   try {
     // Call the manual cleanup function
-    const { data, error } = await supabase.rpc("manual_tournament_cleanup")
+    const { data, error } = await getSupabase().rpc("manual_tournament_cleanup")
 
     if (error) {
       console.error("Tournament cleanup error:", error)
@@ -32,7 +41,7 @@ export async function POST(request) {
 export async function GET(request) {
   try {
     // Check how many tournaments would be deleted
-    const { data, error } = await supabase
+    const { data, error } = await getSupabase()
       .from("tournaments")
       .select("id, title, end_date")
       .not("end_date", "is", null)

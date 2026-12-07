@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
+import { createClient } from "@/lib/supabase/client"
 import { useRouter } from "next/navigation"
 import Header from "@/components/header"
 import { Calendar, Users, Trophy, Clock, MapPin, DollarSign, Trash2, AlertTriangle } from "lucide-react"
@@ -15,7 +15,7 @@ export default function MyTournamentsPage() {
   const [deleteDialog, setDeleteDialog] = useState({ open: false, tournament: null })
   const [deleteConfirmText, setDeleteConfirmText] = useState("")
   const [deleting, setDeleting] = useState(false)
-  const supabase = createClientComponentClient()
+  const supabase = createClient()
   const router = useRouter()
 
   useEffect(() => {
